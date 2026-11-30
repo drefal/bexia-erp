@@ -14,6 +14,24 @@ class EditAttendanceTerminal extends EditRecord
 {
     protected static string $resource = AttendanceTerminalResource::class;
 
+    // BEXIA_RRHH_SEG07_HYDRATE_ORDERED_TERMINALS
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $ids = $this->record->settings['linked_terminal_ids'] ?? [];
+
+        $data['linked_terminal_rows'] = [];
+
+        if (is_array($ids)) {
+            foreach ($ids as $id) {
+                $data['linked_terminal_rows'][] = [
+                    'terminal_id' => $id,
+                ];
+            }
+        }
+
+        return $data;
+    }
+
     protected function mutateFormDataBeforeSave(array $data): array
     {
         return AttendanceTerminalResource::prepareDataForPersistence(
