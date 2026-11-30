@@ -187,43 +187,12 @@ class AttendanceTerminalClockService
                     ]);
                 }
 
-                $lastEventAt = $attendance?->clock_in_at;
-
-                foreach ($mealBreaks as $mealBreak) {
-                    if (
-                        $mealBreak->started_at
-                        && (
-                            ! $lastEventAt
-                            || $mealBreak->started_at->greaterThan(
-                                $lastEventAt
-                            )
-                        )
-                    ) {
-                        $lastEventAt = $mealBreak->started_at;
-                    }
-
-                    if (
-                        $mealBreak->ended_at
-                        && (
-                            ! $lastEventAt
-                            || $mealBreak->ended_at->greaterThan(
-                                $lastEventAt
-                            )
-                        )
-                    ) {
-                        $lastEventAt = $mealBreak->ended_at;
-                    }
-                }
-
-                if ($lastEventAt) {
-                    $secondsSinceLastEvent = $lastEventAt->diffInSeconds($clockedAt);
-
-                    if ($secondsSinceLastEvent < self::DUPLICATE_WINDOW_SECONDS) {
-                        throw ValidationException::withMessages([
-                            'employee_qr' => 'Registro duplicado. Espera un momento antes de volver a pasar tu tarjeta.',
-                        ]);
-                    }
-                }
+                // BEXIA_RRHH_SEG07_REGISTER_DUPLICATE_GUARD
+                $this->assertOutsideDuplicateWindow(
+                    $attendance,
+                    $mealBreaks,
+                    $clockedAt
+                );
 
                 $requestedAction = strtolower(trim($requestedAction));
                 $allowedActions = $this->allowedActions(
@@ -1113,6 +1082,15 @@ class AttendanceTerminalClockService
                 ->count();
         }
 
+        // BEXIA_RRHH_SEG07_PREVIEW_DUPLICATE_GUARD
+        if (!$attendance?->clock_out_at) {
+            $this->assertOutsideDuplicateWindow(
+                $attendance,
+                $mealBreaks,
+                now()
+            );
+        }
+
         $actions = $this->allowedActions(
             $attendance,
             $openMealBreak,
@@ -1183,6 +1161,51 @@ class AttendanceTerminalClockService
                 $actions
             ),
         ];
+    }
+
+    // BEXIA_RRHH_SEG07_SHARED_DUPLICATE_GUARD
+    protected function assertOutsideDuplicateWindow(
+        ?EmployeeAttendance $attendance,
+        iterable $mealBreaks,
+        \Carbon\CarbonInterface $clockedAt
+    ): void {
+        $lastEventAt = $attendance?->clock_in_at;
+
+        foreach ($mealBreaks as $mealBreak) {
+            if (
+                $mealBreak->started_at
+                && (
+                    ! $lastEventAt
+                    || $mealBreak->started_at->greaterThan(
+                        $lastEventAt
+                    )
+                )
+            ) {
+                $lastEventAt = $mealBreak->started_at;
+            }
+
+            if (
+                $mealBreak->ended_at
+                && (
+                    ! $lastEventAt
+                    || $mealBreak->ended_at->greaterThan(
+                        $lastEventAt
+                    )
+                )
+            ) {
+                $lastEventAt = $mealBreak->ended_at;
+            }
+        }
+
+        if ($lastEventAt) {
+            $secondsSinceLastEvent = $lastEventAt->diffInSeconds($clockedAt);
+
+            if ($secondsSinceLastEvent < self::DUPLICATE_WINDOW_SECONDS) {
+                throw ValidationException::withMessages([
+                    'employee_qr' => 'Registro duplicado. Espera un momento antes de volver a pasar tu tarjeta.',
+                ]);
+            }
+        }
     }
 
     protected function allowedActions(

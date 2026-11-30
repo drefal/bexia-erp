@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Attendance;
 
 use App\Http\Controllers\Controller;
 use App\Support\Attendance\AttendanceRealtimePublisher;
+use App\Support\Attendance\AttendanceSecurityTerminalScope;
 use App\Support\Attendance\AttendanceTerminalPairingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -63,9 +64,9 @@ final class AttendanceRealtimeAuthController extends Controller
         // No aceptar empresa, sucursal o canal
         // seleccionados por el navegador.
 
-        $channel = AttendanceRealtimePublisher::channel(
-            (int) $terminal->company_id,
-            (int) $terminal->branch_id
+        // BEXIA_RRHH_SEG07_REALTIME_MULTI_SCOPE
+        $scope = AttendanceSecurityTerminalScope::resolve(
+            $terminal
         );
 
         $key = (string) config(
@@ -80,15 +81,33 @@ final class AttendanceRealtimeAuthController extends Controller
             abort(503);
         }
 
-        $signature = hash_hmac(
-            'sha256',
-            $data['socket_id'] . ':' . $channel,
-            $secret
-        );
+        $channels = [];
+
+        foreach ($scope['branch_ids'] as $branchId) {
+            $channel = AttendanceRealtimePublisher::channel(
+                $scope['company_id'],
+                (int) $branchId
+            );
+
+            $signature = hash_hmac(
+                'sha256',
+                $data['socket_id'] . ':' . $channel,
+                $secret
+            );
+
+            $channels[] = [
+                'channel' => $channel,
+                'auth' => $key . ':' . $signature,
+            ];
+        }
+
+        // Retain legacy response for existing clients.
+        $first = $channels[0] ?? [];
 
         return response()->json([
-            'channel' => $channel,
-            'auth' => $key . ':' . $signature,
+            'channels' => $channels,
+            'channel' => $first['channel'] ?? null,
+            'auth' => $first['auth'] ?? null,
         ])->header('Cache-Control', 'no-store');
     }
 }

@@ -22,7 +22,7 @@ header {
 header h1 { margin: 0; font-size: 25px; }
 header p { margin: 5px 0 0; opacity: .8; }
 main {
-    max-width: 1100px;
+    max-width: 98vw;
     margin: auto;
     padding: 18px;
 }
@@ -302,6 +302,145 @@ input {
     }
 }
 
+
+/* BEXIA_RRHH_SEG07_TERMINAL_PANELS */
+
+.terminal-panel {
+    margin-bottom: 18px;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    background: #e8eef5;
+}
+
+.terminal-panel-title {
+    font-size: 19px;
+    font-weight: 800;
+    color: #10213d;
+    margin: 0 0 10px;
+}
+
+.terminal-panel .comparison {
+    margin-bottom: 10px;
+}
+
+.terminal-panel-history {
+    max-height: 310px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#entries.multi-terminal .comparison-image {
+    height: clamp(120px, 22vh, 250px);
+}
+
+#entries.multi-terminal .comparison-name {
+    font-size: 20px;
+}
+
+#entries.multi-terminal .comparison .tag {
+    font-size: 16px;
+}
+
+#entries.multi-terminal .comparison-grid {
+    margin: 8px 0;
+}
+
+.terminal-panel-empty {
+    padding: 12px;
+    text-align: center;
+    color: #64748b;
+    background: white;
+    border-radius: 10px;
+}
+
+
+.terminal-history-details {
+    margin-top: 8px;
+}
+
+.terminal-history-summary {
+    cursor: pointer;
+    color: #334155;
+    font-weight: 700;
+    padding: 10px;
+    background: white;
+    border-radius: 8px;
+}
+
+#entries.multi-terminal .comparison {
+    padding: 10px;
+}
+
+#entries.multi-terminal .comparison-image {
+    height: clamp(100px, 18vh, 210px);
+}
+
+#entries.multi-terminal .terminal-panel {
+    margin-bottom: 12px;
+}
+
+
+/* BEXIA_RRHH_SEG07_RESPONSIVE_GRID */
+
+#entries.multi-terminal {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    align-items: start;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+#entries.multi-terminal > * {
+    grid-column: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+#entries.multi-terminal img {
+    max-width: 100%;
+    object-fit: contain;
+}
+
+
+/* BEXIA_RRHH_SEG07_LARGER_PHOTOS_V2 */
+
+/* Preserve responsive columns from LAYOUT13. */
+#entries.multi-terminal {
+    gap: 12px;
+}
+
+/* Enlarge only the primary comparison photographs. */
+#entries.multi-terminal .comparison-image {
+    width: 100%;
+    height: clamp(190px, 36vh, 340px);
+    max-height: none;
+    min-width: 0;
+    object-fit: contain;
+}
+
+#entries.multi-terminal .comparison-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    min-width: 0;
+}
+
+#entries.multi-terminal .terminal-panel {
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+/* Preserve the full photographs on narrow screens. */
+@media (max-width: 600px) {
+    #entries.multi-terminal .comparison-image {
+        height: clamp(150px, 28vh, 240px);
+    }
+}
+
 </style>
 </head>
 <body>
@@ -340,25 +479,26 @@ input {
     </section>
 
 
-    <section id="comparison"
+    <template id="comparison-template">
+    <section data-comparison-id="comparison"
              class="comparison"
              aria-label="Comparacion fotografica"
              hidden>
-        <div class="comparison-title" id="comparison-title">
+        <div class="comparison-title" data-comparison-id="comparison-title">
             ULTIMO REGISTRO DE ENTRADA
         </div>
-        <div class="comparison-name" id="comparison-name"></div>
-        <div class="comparison-meta" id="comparison-meta"></div>
+        <div class="comparison-name" data-comparison-id="comparison-name"></div>
+        <div class="comparison-meta" data-comparison-id="comparison-meta"></div>
         <div class="comparison-grid">
             <div class="comparison-photo">
                 <div class="comparison-label">
                     FOTO DE EXPEDIENTE
                 </div>
                 <div class="comparison-image">
-                    <span id="comparison-avatar-message">
+                    <span data-comparison-id="comparison-avatar-message">
                         Sin fotografia de expediente
                     </span>
-                    <img id="comparison-avatar"
+                    <img data-comparison-id="comparison-avatar"
                          alt="Fotografia de expediente"
                          hidden>
                 </div>
@@ -368,18 +508,19 @@ input {
                     FOTO DEL MARCAJE
                 </div>
                 <div class="comparison-image">
-                    <span id="comparison-entry-message">
+                    <span data-comparison-id="comparison-entry-message">
                         Sin fotografia de marcaje
                     </span>
-                    <img id="comparison-entry"
+                    <img data-comparison-id="comparison-entry"
                          alt="Fotografia del marcaje"
                          hidden>
                 </div>
             </div>
         </div>
-        <div class="tag" id="comparison-tag"></div>
-        <div class="access-reason" id="comparison-reason"></div>
+        <div class="tag" data-comparison-id="comparison-tag"></div>
+        <div class="access-reason" data-comparison-id="comparison-reason"></div>
     </section>
+    </template>
 
     <div class="toolbar">
         <input
@@ -406,6 +547,8 @@ input {
     const searchEl = document.getElementById('search');
 
     let rows = [];
+    let displayMode = 'branch';
+    let displayTerminals = [];
     let loading = false;
 
     const realtimeEnabled = @json((bool) config('attendance_realtime.enabled'));
@@ -420,7 +563,49 @@ input {
     let retryDelay = 3000;
     let authTimer = null;
     let heartbeatTimer = null;
-    let subscribedChannel = null;
+    // BEXIA_RRHH_SEG07_REALTIME_MULTI_CHANNEL
+    const requestedChannels = new Set();
+    const subscribedChannels = new Set();
+
+    // BEXIA_RRHH_SEG07_REALTIME_SCOPE_RECONCILIATION
+    let expectedChannels = null;
+
+    function reconcileRealtimeChannels(channels) {
+        if (!Array.isArray(channels)) return;
+
+        expectedChannels = new Set(channels);
+
+        if (expectedChannels.size === 0) {
+            stopRealtime();
+
+            connectionState(
+                'Sin terminales vinculadas disponibles',
+                '#b45309'
+            );
+
+            return;
+        }
+
+        if (
+            socket &&
+            requestedChannels.size > 0 &&
+            (
+                requestedChannels.size !== expectedChannels.size ||
+                [...requestedChannels].some(
+                    channel => !expectedChannels.has(channel)
+                )
+            )
+        ) {
+            stopRealtime();
+        }
+
+        if (!socket && !retryTimer) {
+            connectRealtime();
+        }
+    }
+
+    let refreshGeneration = 0;
+    let refreshAbort = null;
     let refreshTimer = null;
     let lastRefresh = 0;
     let pendingRefresh = false;
@@ -447,7 +632,8 @@ input {
 
     function stopRealtime() {
         connected = false;
-        subscribedChannel = null;
+        requestedChannels.clear();
+        subscribedChannels.clear();
 
         clearTimeout(retryTimer);
         retryTimer = null;
@@ -552,8 +738,11 @@ input {
             response.status === 401 ||
             response.status === 403
         ) {
+            invalidateRefresh();
             terminalDenied = true;
             rows = [];
+            displayTerminals = [];
+            displayMode = 'linked';
             render();
             stopRealtime();
 
@@ -575,29 +764,61 @@ input {
             return;
         }
 
-        if (
-            !/^private-attendance\.security\.\d+\.\d+$/
-                .test(data.channel || '') ||
-            typeof data.auth !== 'string'
-        ) {
-            throw new Error('Invalid authorization');
+        const channels = Array.isArray(data.channels)
+            ? data.channels
+            : [{channel: data.channel, auth: data.auth}];
+
+        if (channels.length > 100) {
+            throw new Error('Invalid channel count');
         }
 
-        subscribedChannel = data.channel;
+        requestedChannels.clear();
+        subscribedChannels.clear();
 
-        ws.send(JSON.stringify({
-            event: 'pusher:subscribe',
-            data: {
-                channel: data.channel,
-                auth: data.auth
+        for (const item of channels) {
+            if (
+                !item ||
+                !/^private-attendance\.security\.\d+\.\d+$/
+                    .test(item.channel || '') ||
+                typeof item.auth !== 'string' ||
+                requestedChannels.has(item.channel)
+            ) {
+                throw new Error('Invalid authorization');
             }
-        }));
+
+            requestedChannels.add(item.channel);
+        }
+
+        if (requestedChannels.size === 0) {
+            stopRealtime();
+
+            connectionState(
+                'Sin terminales vinculadas disponibles',
+                '#b45309'
+            );
+
+            expectedChannels = new Set();
+            return;
+        }
+
+        for (const item of channels) {
+            ws.send(JSON.stringify({
+                event: 'pusher:subscribe',
+                data: {
+                    channel: item.channel,
+                    auth: item.auth
+                }
+            }));
+        }
     }
+
 
     function connectRealtime() {
         if (
             !realtimeEnabled ||
             !realtimeKey ||
+            (expectedChannels && expectedChannels.size === 0) ||
+            navigator.onLine === false ||
             terminalDenied ||
             document.hidden ||
             location.protocol !== 'https:' ||
@@ -664,9 +885,22 @@ input {
                     'pusher:subscription_succeeded'
                 ) {
                     if (
-                        event.channel !== subscribedChannel
+                        !requestedChannels.has(event.channel)
                     ) {
                         ws.close();
+                        return;
+                    }
+
+                    if (subscribedChannels.has(event.channel)) {
+                        return;
+                    }
+
+                    subscribedChannels.add(event.channel);
+
+                    if (
+                        subscribedChannels.size
+                        !== requestedChannels.size
+                    ) {
                         return;
                     }
 
@@ -691,7 +925,7 @@ input {
 
                 } else if (
                     event.event === 'attendance.entry.created' &&
-                    event.channel === subscribedChannel &&
+                    subscribedChannels.has(event.channel) &&
                     connected
                 ) {
                     scheduleRefresh();
@@ -728,7 +962,8 @@ input {
 
             socket = null;
             connected = false;
-            subscribedChannel = null;
+            requestedChannels.clear();
+        subscribedChannels.clear();
 
             clearRealtimeTimers();
 
@@ -767,9 +1002,19 @@ input {
     }
 
 
+
+    // BEXIA_RRHH_SEG07_INDEPENDENT_COMPARISON
+    function createComparisonPanel(panel) {
     // BEXIA_RRHH_SEG05_COMPARISON_START
-    const comparisonEl =
-        document.getElementById('comparison');
+    const comparisonEl = panel.querySelector(
+        '[data-comparison-id="comparison"]'
+    );
+
+    function photoElement(id) {
+        return comparisonEl.querySelector(
+            '[data-comparison-id="' + id + '"]'
+        );
+    }
 
     let comparisonSelected = null;
     let comparisonLatest = null;
@@ -791,7 +1036,7 @@ input {
             'comparison-avatar',
             'comparison-entry'
         ]) {
-            const img = document.getElementById(id);
+            const img = photoElement(id);
 
             img.onload = null;
             img.onerror = null;
@@ -812,13 +1057,13 @@ input {
         sequence,
         missing
     ) {
-        const previous = document.getElementById(id);
+        const previous = photoElement(id);
         const img = previous.cloneNode(false);
 
         img.removeAttribute('src');
         previous.replaceWith(img);
 
-        const message = document.getElementById(messageId);
+        const message = photoElement(messageId);
 
         img.hidden = true;
         message.hidden = false;
@@ -850,7 +1095,7 @@ input {
     }
 
     async function loadComparisonEntry(row, sequence) {
-        const message = document.getElementById(
+        const message = photoElement(
             'comparison-entry-message'
         );
 
@@ -903,7 +1148,10 @@ input {
             if (sequence !== comparisonSequence) return;
 
             if ([401, 403].includes(response.status)) {
+                invalidateRefresh();
                 rows = [];
+                displayTerminals = [];
+                displayMode = 'linked';
                 terminalDenied = true;
                 stopRealtime();
                 render();
@@ -958,8 +1206,8 @@ input {
         }
     }
 
-    function renderComparison() {
-        if (rows.length === 0) {
+    function renderComparison(groupRows) {
+        if (groupRows.length === 0) {
             clearComparisonPhotos();
 
             comparisonKey = null;
@@ -970,16 +1218,16 @@ input {
             return;
         }
 
-        const latest = String(rows[0].id);
+        const latest = String(groupRows[0].id);
 
         if (latest !== comparisonLatest) {
             comparisonLatest = latest;
             comparisonSelected = latest;
         }
 
-        const row = rows.find(
+        const row = groupRows.find(
             item => String(item.id) === comparisonSelected
-        ) || rows[0];
+        ) || groupRows[0];
 
         comparisonSelected = String(row.id);
 
@@ -990,17 +1238,17 @@ input {
 
         comparisonEl.hidden = false;
 
-        document.getElementById(
+        photoElement(
             'comparison-title'
         ).textContent = comparisonSelected === latest
             ? 'ULTIMO REGISTRO DE ENTRADA'
             : 'REGISTRO SELECCIONADO';
 
-        document.getElementById(
+        photoElement(
             'comparison-name'
         ).textContent = row.name || '';
 
-        document.getElementById(
+        photoElement(
             'comparison-meta'
         ).textContent = [
             row.employee_number,
@@ -1008,11 +1256,11 @@ input {
             row.clock_in
         ].filter(Boolean).join(' · ');
 
-        document.getElementById(
+        photoElement(
             'comparison-tag'
         ).textContent = accessLabels[state];
 
-        document.getElementById(
+        photoElement(
             'comparison-reason'
         ).textContent =
             row.access_reason || 'Verificar decision de acceso';
@@ -1061,15 +1309,170 @@ input {
         loadComparisonEntry(row, sequence);
     }
 
-    window.addEventListener(
-        'pagehide',
-        clearComparisonPhotos
-    );
+
+
+        return {
+            update: renderComparison,
+
+            select(id, groupRows) {
+                comparisonSelected = String(id);
+                renderComparison(groupRows);
+
+                comparisonEl.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                });
+            },
+
+            dispose: clearComparisonPhotos
+        };
+    }
+
+    const terminalPanels = new Map();
+
+    function removePanel(key) {
+        const item = terminalPanels.get(key);
+
+        if (!item) return;
+
+        item.comparison.dispose();
+        item.root.remove();
+
+        terminalPanels.delete(key);
+    }
+
+    function clearPanels() {
+        for (const key of [...terminalPanels.keys()]) {
+            removePanel(key);
+        }
+    }
+
+    function currentGroups() {
+        if (displayMode !== 'linked') {
+            return [{
+                key: 'legacy',
+                name: '',
+                rows: rows
+            }];
+        }
+
+        return displayTerminals.map(terminal => ({
+            key: String(terminal.id),
+            name: terminal.name || terminal.code || 'Terminal',
+            rows: rows.filter(row =>
+                String(row.source_terminal_id) === String(terminal.id)
+            )
+        }));
+    }
+
+    function synchronizePanels(groups) {
+        const valid = new Set(groups.map(group => group.key));
+
+        for (const key of [...terminalPanels.keys()]) {
+            if (!valid.has(key)) {
+                removePanel(key);
+            }
+        }
+
+        entriesEl.classList.toggle(
+            'multi-terminal',
+            displayMode === 'linked' && groups.length > 1
+        );
+
+        groups.forEach((group, index) => {
+            let item = terminalPanels.get(group.key);
+
+            if (!item) {
+                const root = element('section', 'terminal-panel');
+                const title = element('h2', 'terminal-panel-title');
+                const empty = element(
+                    'div',
+                    'terminal-panel-empty',
+                    'Sin registros de entrada'
+                );
+
+                const template = document.getElementById(
+                    'comparison-template'
+                );
+
+                const history = element(
+                    'div',
+                    'terminal-panel-history'
+                );
+
+                // BEXIA_RRHH_SEG07_COLLAPSIBLE_HISTORY
+                const details = element(
+                    'details',
+                    'terminal-history-details'
+                );
+
+                const summary = element(
+                    'summary',
+                    'terminal-history-summary',
+                    'Historial de entradas'
+                );
+
+                details.open = groups.length <= 1;
+
+                details.append(summary, history);
+
+                root.append(
+                    title,
+                    template.content.cloneNode(true),
+                    empty,
+                    details
+                );
+
+                item = {
+                    root,
+                    title,
+                    empty,
+                    history,
+                    details,
+                    summary,
+                    historyKey: null,
+                    comparison: createComparisonPanel(root)
+                };
+
+                terminalPanels.set(group.key, item);
+            }
+
+            item.title.textContent = group.name;
+            item.title.hidden = !group.name;
+            item.empty.hidden = group.rows.length > 0;
+
+            item.summary.textContent =
+                `Historial de entradas (${group.rows.length})`;
+
+            if (groups.length === 1) {
+                item.details.open = true;
+            }
+
+            item.comparison.update(group.rows);
+
+            const previous = entriesEl.children[index];
+
+            if (previous !== item.root) {
+                entriesEl.insertBefore(
+                    item.root,
+                    previous || null
+                );
+            }
+        });
+    }
+
+    window.addEventListener('pagehide', clearPanels);
+
     // BEXIA_RRHH_SEG05_COMPARISON_END
 
     function render() {
-        renderComparison();
-        entriesEl.replaceChildren();
+        if (rows.length === 0 && terminalDenied) {
+            clearPanels();
+        }
+
+        const groups = terminalDenied ? [] : currentGroups();
+
+        synchronizePanels(groups);
 
         const counters = {
             authorized: 0,
@@ -1114,18 +1517,44 @@ input {
             )
         );
 
-        if (filtered.length === 0) {
-            entriesEl.appendChild(
-                element(
-                    'div',
-                    'empty',
-                    'No hay entradas que coincidan.'
-                )
-            );
-            return;
-        }
+        const visibleIds = new Set(
+            filtered.map(row => String(row.id))
+        );
 
-        filtered.forEach(row => {
+        groups.forEach(group => {
+            const item = terminalPanels.get(group.key);
+
+            if (!item) return;
+
+            const visibleRows = group.rows.filter(row =>
+                visibleIds.has(String(row.id))
+            );
+
+            // BEXIA_RRHH_SEG07_HISTORY_RENDER_CACHE
+            const historyKey = JSON.stringify([
+                search,
+                visibleRows
+            ]);
+
+            if (item.historyKey === historyKey) {
+                return;
+            }
+
+            const previousScroll = item.history.scrollTop;
+
+            item.history.replaceChildren();
+
+            if (visibleRows.length === 0 && search) {
+                item.history.appendChild(
+                    element(
+                        'div',
+                        'empty',
+                        'No hay entradas que coincidan.'
+                    )
+                );
+            }
+
+            visibleRows.forEach(row => {
             const state = accessStatus(row);
 
             const card = element(
@@ -1222,13 +1651,10 @@ input {
             compareButton.type = 'button';
 
             compareButton.addEventListener('click', () => {
-                comparisonSelected = String(row.id);
-                renderComparison();
-
-                comparisonEl.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'start'
-                });
+                item.comparison.select(
+                    row.id,
+                    group.rows
+                );
             });
 
             card.append(
@@ -1237,13 +1663,36 @@ input {
                 tag,
                 compareButton
             );
-            entriesEl.appendChild(card);
+            item.history.appendChild(card);
+            });
+
+            item.history.scrollTop = previousScroll;
+            item.historyKey = historyKey;
         });
+    }
+
+    // BEXIA_RRHH_SEG07_REFRESH_GENERATION
+    function invalidateRefresh() {
+        refreshGeneration++;
+
+        if (refreshAbort) {
+            refreshAbort.abort();
+            refreshAbort = null;
+        }
     }
 
     async function refresh() {
         if (loading || document.hidden) return;
         loading = true;
+
+        const generation = refreshGeneration;
+        const controller = new AbortController();
+        refreshAbort = controller;
+
+        const timeout = setTimeout(
+            () => controller.abort(),
+            10000
+        );
 
         try {
             const uuid = localStorage.getItem(uuidKey);
@@ -1251,6 +1700,8 @@ input {
 
             if (!uuid || !token) {
                 rows = [];
+                displayTerminals = [];
+                displayMode = 'linked';
                 render();
                 stopRealtime();
                 statusEl.textContent =
@@ -1268,11 +1719,21 @@ input {
                         'Authorization': `Bearer ${token}`
                     },
                     cache: 'no-store',
-                    signal: AbortSignal.timeout(10000)
+                    signal: controller.signal
                 }
             );
 
             const data = await response.json();
+
+            if (
+                generation !== refreshGeneration ||
+                controller.signal.aborted ||
+                uuid !== credentials().uuid ||
+                token !== credentials().token ||
+                navigator.onLine === false
+            ) {
+                return;
+            }
 
             if (!response.ok || !data.ok) {
                 if (
@@ -1288,6 +1749,8 @@ input {
                 }
 
                 rows = [];
+                displayTerminals = [];
+                displayMode = 'linked';
                 render();
                 statusEl.textContent =
                     data.message || 'Terminal no autorizada.';
@@ -1295,6 +1758,10 @@ input {
             }
 
             terminalDenied = false;
+
+            reconcileRealtimeChannels(
+                data.realtime_channels
+            );
 
             if (!socket && !retryTimer) {
                 connectRealtime();
@@ -1308,6 +1775,14 @@ input {
                 terminal.branch
             ].filter(Boolean).join(' · ');
 
+            displayMode = data.display_mode === 'linked'
+                ? 'linked'
+                : 'branch';
+
+            displayTerminals = Array.isArray(data.display_terminals)
+                ? data.display_terminals
+                : [];
+
             rows = Array.isArray(data.entries)
                 ? data.entries
                 : [];
@@ -1318,12 +1793,24 @@ input {
 
             render();
         } catch (_) {
+            if (generation !== refreshGeneration) {
+                return;
+            }
+
             rows = [];
+            displayTerminals = [];
+            displayMode = 'linked';
             render();
 
             statusEl.textContent =
                 'No se pudo conectar. Reintentando...';
         } finally {
+            clearTimeout(timeout);
+
+            if (refreshAbort === controller) {
+                refreshAbort = null;
+            }
+
             loading = false;
 
             if (pendingRefresh) {
@@ -1348,8 +1835,11 @@ input {
     });
 
     window.addEventListener('offline', () => {
+        invalidateRefresh();
         stopRealtime();
         rows = [];
+        displayTerminals = [];
+        displayMode = 'linked';
         render();
 
         connectionState(
@@ -1358,15 +1848,32 @@ input {
         );
     });
 
-    window.addEventListener('pagehide', stopRealtime);
+    window.addEventListener('pagehide', () => {
+        invalidateRefresh();
+        stopRealtime();
+        rows = [];
+        displayTerminals = [];
+        displayMode = 'linked';
+        clearPanels();
+    });
+
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            scheduleRefresh();
+        }
+    });
 
     window.addEventListener('storage', event => {
         if (
             event.key === uuidKey ||
             event.key === tokenKey
         ) {
+            invalidateRefresh();
+            expectedChannels = null;
             stopRealtime();
             rows = [];
+            displayTerminals = [];
+            displayMode = 'linked';
             render();
             terminalDenied = false;
             scheduleRefresh();

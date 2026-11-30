@@ -8,6 +8,7 @@ use App\Support\Attendance\AttendanceTerminalPairingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use App\Support\Attendance\AttendanceAccessMonitorPresentation;
+use App\Support\Attendance\AttendanceSecurityTerminalScope;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -83,30 +84,44 @@ class AttendanceSecurityMonitorController extends Controller
             ->startOfDay()
             ->utc();
 
-        $attendances = EmployeeAttendance::query()
-            ->with(['employee'])
-            ->where('company_id', $terminal->company_id)
-            ->whereNotNull(
-                'clock_in_attendance_terminal_id'
-            )
-            ->whereRaw(
-                "clock_in_device_info::jsonb ->> 'physical_company_id' = ?",
-                [(string) $terminal->company_id]
-            )
-            ->whereRaw(
-                "clock_in_device_info::jsonb ->> 'physical_branch_id' = ?",
-                [(string) $terminal->branch_id]
-            )
+        // BEXIA_RRHH_SEG07_MONITOR_SCOPE
+        $scope = AttendanceSecurityTerminalScope::resolve($terminal);
+
+        // BEXIA_RRHH_SEG07_PER_TERMINAL_HISTORY
+        $query = AttendanceSecurityTerminalScope::applyToAttendances(
+            EmployeeAttendance::query()->with(['employee']),
+            $scope
+        )
             ->whereNotNull('clock_in_at')
             ->where('clock_in_at', '>=', $start)
             ->orderByDesc('clock_in_at')
-            ->orderByDesc('id')
-            ->limit(60)
-            ->get();
+            ->orderByDesc('id');
+
+        if ($scope['mode'] === 'linked') {
+            $attendances = new \Illuminate\Database\Eloquent\Collection();
+
+            foreach ($scope['display_terminals'] as $source) {
+                $recent = (clone $query)
+                    ->where(
+                        'clock_in_attendance_terminal_id',
+                        $source['id']
+                    )
+                    ->limit(20)
+                    ->get();
+
+                foreach ($recent as $attendance) {
+                    $attendances->push($attendance);
+                }
+            }
+        } else {
+            $attendances = $query
+                ->limit(60)
+                ->get();
+        }
 
         $decisions = DB::table('hr_access_decisions')
             ->where('company_id', $terminal->company_id)
-            ->where('branch_id', $terminal->branch_id)
+            ->whereIn('branch_id', $scope['branch_ids'])
             ->whereIn(
                 'employee_attendance_id',
                 $attendances->modelKeys()
@@ -115,6 +130,7 @@ class AttendanceSecurityMonitorController extends Controller
                 'employee_attendance_id',
                 'employee_id',
                 'attendance_terminal_id',
+                'branch_id',
                 'status',
                 'reason_code',
             ])
@@ -140,6 +156,12 @@ class AttendanceSecurityMonitorController extends Controller
                             !== (int) $employee->id
                         || (int) $decision->attendance_terminal_id
                             !== (int) $attendance->clock_in_attendance_terminal_id
+                        || (int) $decision->branch_id
+                            !== (int) data_get(
+                                $attendance->clock_in_device_info,
+                                'physical_branch_id',
+                                0
+                            )
                     )
                 ) {
                     $decision = null;
@@ -151,6 +173,18 @@ class AttendanceSecurityMonitorController extends Controller
                     'employee_number' =>
                         (string) ($employee->employee_number ?? ''),
                     'name' => (string) $employee->name,
+                    'source_terminal_id' =>
+                        (int) $attendance->clock_in_attendance_terminal_id,
+                    'source_terminal' => (string) data_get(
+                        $attendance->clock_in_device_info,
+                        'terminal_name',
+                        ''
+                    ),
+                    'source_terminal_code' => (string) data_get(
+                        $attendance->clock_in_device_info,
+                        'terminal_code',
+                        ''
+                    ),
                     'department' =>
                         (string) ($employee->department ?? ''),
                     'photo' => $employee->avatar_url,
@@ -174,6 +208,18 @@ class AttendanceSecurityMonitorController extends Controller
                 'branch' => $terminal->branch?->name,
             ],
             'server_time' => now()->toIso8601String(),
+            // BEXIA_RRHH_SEG07_DISPLAY_TERMINALS
+            'display_mode' => $scope['mode'],
+            'display_terminals' => $scope['display_terminals'],
+            // BEXIA_RRHH_SEG07_REALTIME_SCOPE_METADATA
+            'realtime_channels' => array_map(
+                fn ($branchId): string =>
+                    \App\Support\Attendance\AttendanceRealtimePublisher::channel(
+                        $scope['company_id'],
+                        (int) $branchId
+                    ),
+                $scope['branch_ids']
+            ),
             'entries' => $rows,
         ])->header('Cache-Control', 'no-store');
     }
@@ -223,18 +269,13 @@ class AttendanceSecurityMonitorController extends Controller
             ->startOfDay()
             ->utc();
 
-        $record = EmployeeAttendance::query()
-            ->with('employee')
-            ->where('company_id', $terminal->company_id)
-            ->whereNotNull('clock_in_attendance_terminal_id')
-            ->whereRaw(
-                "clock_in_device_info::jsonb ->> 'physical_company_id' = ?",
-                [(string) $terminal->company_id]
-            )
-            ->whereRaw(
-                "clock_in_device_info::jsonb ->> 'physical_branch_id' = ?",
-                [(string) $terminal->branch_id]
-            )
+        // BEXIA_RRHH_SEG07_PRIVATE_PHOTO_SCOPE
+        $scope = AttendanceSecurityTerminalScope::resolve($terminal);
+
+        $record = AttendanceSecurityTerminalScope::applyToAttendances(
+            EmployeeAttendance::query()->with('employee'),
+            $scope
+        )
             ->whereNotNull('clock_in_at')
             ->where('clock_in_at', '>=', $start)
             ->whereKey($attendance)

@@ -265,6 +265,7 @@ class AttendanceTerminalResource extends Resource
                             ])
                             ->required()
                             ->default('attendance')
+                            ->live()
                             ->afterStateHydrated(
                                 function ($component, ?AttendanceTerminal $record): void {
                                     $type = data_get(
@@ -283,6 +284,40 @@ class AttendanceTerminalResource extends Resource
                             ->helperText(
                                 'Seguridad usara un monitor independiente.'
                             ),
+
+                        // BEXIA_RRHH_SEG07_ORDERED_REPEATER
+                        Forms\Components\Repeater::make('linked_terminal_rows')
+                            ->label('Terminales de asistencia vinculadas')
+                            ->schema([
+                                Forms\Components\Select::make('terminal_id')
+                                    ->label('Terminal de asistencia')
+                                    ->options(
+                                        fn (?AttendanceTerminal $record): array =>
+                                            static::linkedTerminalOptions($record)
+                                    )
+                                    ->required()
+                                    ->searchable()
+                                    ->preload()
+                                    ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
+                            ])
+                            ->defaultItems(0)
+                            ->maxItems(100)
+                            ->reorderable()
+                            ->reorderableWithDragAndDrop()
+                            ->reorderableWithButtons()
+                            ->addActionLabel('Agregar terminal')
+                            ->visible(
+                                fn (Forms\Get $get): bool =>
+                                    $get('terminal_type') === 'security'
+                            )
+                            ->helperText(
+                                'Selecciona una o varias terminales. '
+                                . 'El orden define su posicion de arriba hacia abajo. '
+                                . 'Los monitores anteriores sin configuracion conservan '
+                                . 'su sucursal. Los monitores configurados sin '
+                                . 'terminales vinculadas no muestran registros.'
+                            )
+                            ->columnSpanFull(),
 
                         Forms\Components\Toggle::make('active')
                             ->label('Terminal activa')
@@ -602,6 +637,45 @@ class AttendanceTerminalResource extends Resource
      * No confiamos únicamente en las opciones mostradas en HTML;
      * se vuelve a comprobar del lado servidor.
      */
+    public static function linkedTerminalOptions(
+        ?AttendanceTerminal $record = null
+    ): array {
+        $companyId = static::currentCompanyId($record);
+
+        if (!$companyId) {
+            return [];
+        }
+
+        return AttendanceTerminal::query()
+            ->where('company_id', $companyId)
+            ->where('active', true)
+            ->whereNull('blocked_at')
+            ->whereNotNull('branch_id')
+            ->with('branch')
+            ->orderBy('name')
+            ->get()
+            ->filter(
+                fn (AttendanceTerminal $terminal): bool =>
+                    data_get(
+                        $terminal->settings,
+                        'terminal_type',
+                        'attendance'
+                    ) === 'attendance'
+                    && (int) $terminal->id !== (int) ($record?->id ?? 0)
+                    && $terminal->branch !== null
+                    && (int) $terminal->branch->company_id === $companyId
+            )
+            ->mapWithKeys(
+                fn (AttendanceTerminal $terminal): array => [
+                    (int) $terminal->id =>
+                        $terminal->code . ' - '
+                        . $terminal->name . ' / '
+                        . ($terminal->branch?->name ?? ''),
+                ]
+            )
+            ->all();
+    }
+
     public static function prepareDataForPersistence(
         array $data,
         ?AttendanceTerminal $record = null
@@ -749,6 +823,112 @@ class AttendanceTerminalResource extends Resource
             : [];
 
         $settings['terminal_type'] = $type;
+
+        // BEXIA_RRHH_SEG07_VALIDATE_LINKED_TERMINALS
+        $linked = $record?->settings['linked_terminal_ids'] ?? [];
+
+        if (
+            $type === 'security'
+            && array_key_exists('linked_terminal_rows', $data)
+        ) {
+            $rows = $data['linked_terminal_rows'];
+
+            if (!is_array($rows) || count($rows) > 100) {
+                throw ValidationException::withMessages([
+                    'linked_terminal_rows' =>
+                        'Seleccion de terminales invalida.',
+                ]);
+            }
+
+            $linked = [];
+
+            foreach ($rows as $row) {
+                if (
+                    !is_array($row)
+                    || !array_key_exists('terminal_id', $row)
+                ) {
+                    throw ValidationException::withMessages([
+                        'linked_terminal_rows' =>
+                            'Selecciona una terminal valida en cada fila.',
+                    ]);
+                }
+
+                $linked[] = $row['terminal_id'];
+            }
+        }
+
+        unset(
+            $data['linked_terminal_rows'],
+            $data['linked_terminal_ids']
+        );
+
+        if ($type === 'security') {
+            if (!is_array($linked) || count($linked) > 100) {
+                throw ValidationException::withMessages([
+                    'linked_terminal_rows' =>
+                        'Seleccion de terminales invalida.',
+                ]);
+            }
+
+            $normalized = [];
+
+            foreach ($linked as $id) {
+                if (
+                    !(is_int($id) || is_string($id))
+                    || !ctype_digit((string) $id)
+                    || (int) $id <= 0
+                ) {
+                    throw ValidationException::withMessages([
+                        'linked_terminal_rows' =>
+                            'Identificador de terminal invalido.',
+                    ]);
+                }
+
+                $normalized[] = (int) $id;
+            }
+
+            // BEXIA_RRHH_SEG07_PRESERVE_DISPLAY_ORDER
+            if (count($normalized) !== count(array_unique($normalized))) {
+                throw ValidationException::withMessages([
+                    'linked_terminal_rows' =>
+                        'No puedes seleccionar una terminal mas de una vez.',
+                ]);
+            }
+
+            $normalized = array_values($normalized);
+
+            $allowed = static::linkedTerminalOptions($record);
+
+            foreach ($normalized as $id) {
+                if (!array_key_exists($id, $allowed)) {
+                    throw ValidationException::withMessages([
+                        'linked_terminal_rows' =>
+                            'Una terminal seleccionada no esta autorizada '
+                            . 'o no se encuentra disponible.',
+                    ]);
+                }
+            }
+
+            // BEXIA_RRHH_SEG07_SAFE_EMPTY_PERSISTENCE
+            $wasLegacySecurity = $record
+                && data_get(
+                    $record->settings,
+                    'terminal_type',
+                    'attendance'
+                ) === 'security'
+                && !array_key_exists(
+                    'linked_terminal_ids',
+                    $record->settings ?? []
+                );
+
+            if ($wasLegacySecurity && $normalized === []) {
+                unset($settings['linked_terminal_ids']);
+            } else {
+                $settings['linked_terminal_ids'] = $normalized;
+            }
+        } else {
+            unset($settings['linked_terminal_ids']);
+        }
 
         $data['settings'] = $settings;
 
